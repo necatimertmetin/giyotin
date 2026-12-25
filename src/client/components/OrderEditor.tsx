@@ -220,7 +220,7 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
               const above = lines[idx - 1];
               return (
                 <Fragment key={l.key}>
-                  <TableRow data-testid={`line-${idx}`}>
+                  <TableRow data-testid={`line-${idx}`} sx={{ '& > .MuiTableCell-root': { py: 0.25 }, '& .MuiInputBase-input': { py: '6px' }, '& .MuiSelect-select': { py: '6px' }, '& .MuiIconButton-root': { p: 0.5 }, '& .MuiFormHelperText-root': { mt: 0.25 } }}>
                     <TableCell padding="checkbox">
                       <IconButton size="small" aria-label="Ayrıntılar" onClick={() => { const n = new Set(open); if (expanded) n.delete(l.key); else n.add(l.key); setOpen(n); }} sx={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}>
                         <ExpandMoreIcon fontSize="small" />
