@@ -196,12 +196,12 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
       onDrop={onDrop}
       data-testid="order-drop"
     >
-      <TableContainer>
+      <TableContainer sx={{ maxWidth: showMaterials ? 1200 : 900 }}>
         <Table size="small" data-testid="order-lines">
           <TableHead>
             <TableRow>
               <TableCell sx={{ width: 40 }} />
-              <TableCell sx={{ minWidth: 160 }}>Ürün</TableCell>
+              <TableCell sx={{ minWidth: 160, width: 260 }}>Ürün</TableCell>
               <TableCell sx={{ width: 130, minWidth: 130 }}>Genişlik</TableCell>
               <TableCell sx={{ width: 130, minWidth: 130 }}>Yükseklik</TableCell>
               <TableCell padding="none" sx={{ width: 40 }} />
@@ -220,7 +220,7 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
               const above = lines[idx - 1];
               return (
                 <Fragment key={l.key}>
-                  <TableRow data-testid={`line-${idx}`} sx={{ '& > .MuiTableCell-root': { py: 0.25 }, '& .MuiInputBase-input': { py: '6px' }, '& .MuiSelect-select': { py: '6px' }, '& .MuiIconButton-root': { p: 0.5 }, '& .MuiFormHelperText-root': { mt: 0.25 } }}>
+                  <TableRow data-testid={`line-${idx}`}>
                     <TableCell padding="checkbox">
                       <IconButton size="small" aria-label="Ayrıntılar" onClick={() => { const n = new Set(open); if (expanded) n.delete(l.key); else n.add(l.key); setOpen(n); }} sx={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}>
                         <ExpandMoreIcon fontSize="small" />
