@@ -35,6 +35,30 @@ export function NewJobPage(): ReactElement {
   const [orderName, setOrderName] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([newLine()]);
+  const undo = useRef<DraftLine[][]>([]);
+  const redo = useRef<DraftLine[][]>([]);
+  const editLines = (next: DraftLine[]): void => {
+    undo.current = [...undo.current.slice(-99), lines];
+    redo.current = [];
+    setLines(next);
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k !== 'z' && k !== 'y') return;
+      const forward = k === 'y' || e.shiftKey;
+      const source = forward ? redo.current : undo.current;
+      const target = forward ? undo.current : redo.current;
+      const previous = source.pop();
+      if (!previous) return;
+      e.preventDefault();
+      target.push(lines);
+      setLines(previous);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [lines]);
   const [skippedStock, setSkippedStock] = useState<Set<number>>(new Set());
   const [run, setRun] = useState<RunDto | null>(null);
   const [selectedPlan, setSelectedPlan] = useState('');
@@ -55,7 +79,7 @@ export function NewJobPage(): ReactElement {
 
   const materials = useMemo(() => {
     const m = new Map<string, string>();
-    (stock.data ?? []).forEach((s) => m.set(s.materialKey, materialLabelOf(s)));
+    (stock.data ?? []).filter(s => s.status === 'active' && s.quantity > 0).forEach((s) => m.set(s.materialKey, materialLabelOf(s)));
     return [...m.entries()].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label, 'tr'));
   }, [stock.data]);
 
@@ -84,6 +108,8 @@ export function NewJobPage(): ReactElement {
     setOrderId(o?.id ?? null);
     setOrderName(o?.name ?? '');
     setOrderNotes(o?.notes ?? '');
+    undo.current = [];
+    redo.current = [];
     setLines(o ? o.lines.map(fromDto) : [newLine()]);
   };
 
@@ -179,9 +205,9 @@ export function NewJobPage(): ReactElement {
             <Button startIcon={<SaveIcon />} variant="outlined" color="secondary" onClick={saveOrder} data-testid="save-order">Kaydet</Button>
             {orderId && <Button startIcon={<DeleteIcon />} color="error" onClick={deleteOrder}>Sil</Button>}
           </Stack>
-          <OrderEditor lines={lines} onChange={setLines} stock={chosenStock} materials={materials} settings={effective} />
+          <OrderEditor lines={lines} onChange={editLines} stock={chosenStock} materials={materials} settings={effective} />
           <Stack direction="row" justifyContent="space-between">
-            <Button startIcon={<AddIcon />} onClick={() => setLines([...lines, newLine()])} data-testid="add-line">Ürün satırı ekle</Button>
+            <Button startIcon={<AddIcon />} onClick={() => editLines([...lines, newLine()])} data-testid="add-line">Ürün satırı ekle</Button>
           </Stack>
           <StockPicker stock={usableStock} skipped={skippedStock} onChange={setSkippedStock} />
         </Stack>

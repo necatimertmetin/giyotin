@@ -1,4 +1,4 @@
-import { Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import { Chip, FormControlLabel, Paper, Stack, Switch, Typography } from '@mui/material';
 import { type ReactElement } from 'react';
 import type { StockItemDto } from '../../shared/api';
 import { fmtInt, fmtNum } from '../format';
@@ -28,8 +28,7 @@ export function StockPicker({ stock, skipped, onChange }: Props): ReactElement |
     <Paper sx={{ p: 2 }} data-testid="stock-picker">
       <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
         <Typography variant="subtitle2" sx={{ flex: 1 }}>Denenecek kağıtlar ({used} / {stock.length})</Typography>
-        <Button size="small" disabled={used === stock.length} onClick={() => onChange(new Set())} data-testid="stock-all">Tümü</Button>
-        <Button size="small" disabled={used === 0} onClick={() => onChange(new Set(stock.map((s) => s.id)))} data-testid="stock-none">Hiçbiri</Button>
+        <FormControlLabel control={<Switch size="small" checked={used === stock.length} onChange={(_, checked) => onChange(checked ? new Set() : new Set(stock.map(s => s.id)))} inputProps={{ 'aria-label': 'Tüm kağıtları seç veya çıkar' }} />} label={used === stock.length ? 'Tümünü çıkar' : 'Tümünü seç'} />
       </Stack>
       <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
         {stock.map((s) => {

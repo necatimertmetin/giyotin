@@ -24,7 +24,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import SameAsAboveIcon from '@mui/icons-material/VerticalAlignBottom';
 import { Fragment, useRef, useState, type DragEvent, type ReactElement } from 'react';
-import { allowedOrientations, edgeMarginsOf, toUnits, type CuttingSettings, type EdgeMargins } from '../../engine';
+import { allowedOrientations, stockEdgeMarginsOf, toUnits, type CuttingSettings } from '../../engine';
 import type { OrderLineDto, StockItemDto } from '../../shared/api';
 import { api } from '../api';
 import { rememberArtwork, useArtworks, useToast } from '../hooks';
@@ -119,20 +119,23 @@ interface Props {
 }
 
 /** True when the piece cannot be cut from any eligible stock item. */
-function fitsNowhere(l: DraftLine, stock: StockItemDto[], margin: EdgeMargins): boolean {
+function fitsNowhere(l: DraftLine, stock: StockItemDto[], settings: CuttingSettings): boolean {
   if (!isValid(l)) return false;
   const usable = stock.filter((s) => s.status === 'active' && s.quantity > 0 && (l.materialKey === null || s.materialKey === l.materialKey));
   if (usable.length === 0) return true;
-  return !usable.some((s) =>
-    allowedOrientations({ w: toUnits(l.width!), h: toUnits(l.height!), allowRotation: l.allowRotation, grain: l.grain }, s).some(
+  return !usable.some((s) => {
+    const margin = stockEdgeMarginsOf(settings, s);
+    return allowedOrientations({ w: toUnits(l.width!), h: toUnits(l.height!), allowRotation: l.allowRotation, grain: l.grain }, s).some(
       (o) => o.w <= toUnits(s.width - margin.left - margin.right) && o.h <= toUnits(s.height - margin.top - margin.bottom),
-    ),
-  );
+    );
+  });
 }
 
 export function OrderEditor({ lines, onChange, stock, materials, settings }: Props): ReactElement {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const update = (key: string, patch: Partial<DraftLine>): void => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const showMaterials = materials.length > 1 || lines.some(l => l.materialKey !== null);
+  const copyAbove = (idx: number, patch: Partial<DraftLine>, all: boolean): void => onChange(lines.map((l, i) => (i === idx || (all && i > idx)) ? { ...l, ...patch } : l));
   const images = useArtworks(lines.map((l) => l.artworkId));
   const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -203,7 +206,7 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
               <TableCell sx={{ width: 130, minWidth: 130 }}>Yükseklik</TableCell>
               <TableCell padding="none" sx={{ width: 40 }} />
               <TableCell sx={{ width: 120, minWidth: 120 }}>Adet</TableCell>
-              <TableCell sx={{ minWidth: 190 }}>Kağıt cinsi</TableCell>
+              {showMaterials && <TableCell sx={{ minWidth: 190 }}>Kağıt cinsi</TableCell>}
               <TableCell align="right" sx={{ width: 100 }}>İşlem</TableCell>
             </TableRow>
           </TableHead>
@@ -211,7 +214,7 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
             {lines.map((l, idx) => {
               const err = lineErrors(l);
               const showErr = l.name !== '' || l.width !== null || l.height !== null || l.quantity !== null;
-              const nofit = fitsNowhere(l, stock, edgeMarginsOf(settings));
+              const nofit = fitsNowhere(l, stock, settings);
               const expanded = open.has(l.key);
               const above = lines[idx - 1];
               return (
@@ -235,25 +238,26 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
                     <TableCell><NumberField fullWidth unit="mm" value={l.height} onChange={(v) => update(l.key, { height: v })} error={showErr && !!err.height} helperText={showErr ? err.height : undefined} inputProps={{ 'aria-label': 'Yükseklik', 'data-testid': `line-height-${idx}` }} /></TableCell>
                     <TableCell padding="none">
                       {above && (
-                        <Tooltip title="Ölçüler üsttekiyle aynı">
-                          <span><IconButton size="small" aria-label="Ölçüler üsttekiyle aynı" disabled={above.width === null && above.height === null} onClick={() => update(l.key, { width: above.width, height: above.height })} data-testid={`line-same-${idx}`}><SameAsAboveIcon fontSize="small" /></IconButton></span>
+                        <Tooltip title="Ölçüler üsttekiyle aynı · Shift: aşağıdaki tüm satırlar">
+                          <span><IconButton size="small" aria-label="Ölçüler üsttekiyle aynı" disabled={above.width === null && above.height === null} onClick={e => copyAbove(idx, { width: above.width, height: above.height }, e.shiftKey)} data-testid={`line-same-${idx}`}><SameAsAboveIcon fontSize="small" /></IconButton></span>
                         </Tooltip>
                       )}
                     </TableCell>
-                    <TableCell><NumberField fullWidth value={l.quantity} onChange={(v) => update(l.key, { quantity: v })} error={showErr && !!err.quantity} helperText={showErr ? err.quantity : undefined} inputProps={{ 'aria-label': 'Adet', 'data-testid': `line-qty-${idx}` }} /></TableCell>
-                    <TableCell>
+                    <TableCell><Stack direction="row" alignItems="center"><NumberField fullWidth value={l.quantity} onChange={(v) => update(l.key, { quantity: v })} error={showErr && !!err.quantity} helperText={showErr ? err.quantity : undefined} inputProps={{ 'aria-label': 'Adet', 'data-testid': `line-qty-${idx}` }} />{above && <Tooltip title="Adet üsttekiyle aynı · Shift: aşağıdaki tüm satırlar"><span><IconButton size="small" disabled={above.quantity === null} aria-label="Adet üsttekiyle aynı" onClick={e => copyAbove(idx, { quantity: above.quantity }, e.shiftKey)}><SameAsAboveIcon fontSize="small" /></IconButton></span></Tooltip>}</Stack></TableCell>
+                    {showMaterials && <TableCell><Stack direction="row" alignItems="center">
                       <TextField select fullWidth value={l.materialKey ?? ''} onChange={(e) => update(l.key, { materialKey: e.target.value || null })} inputProps={{ 'aria-label': 'Kağıt cinsi' }} SelectProps={{ displayEmpty: true, renderValue: (v) => (v === '' ? 'Fark etmez' : (materials.find((m) => m.key === v)?.label ?? String(v))) }}>
                         <MenuItem value="">Fark etmez</MenuItem>
                         {materials.map((m) => <MenuItem key={m.key} value={m.key}>{m.label}</MenuItem>)}
                       </TextField>
-                    </TableCell>
+                      {above && <Tooltip title="Kağıt cinsi üsttekiyle aynı · Shift: aşağıdaki tüm satırlar"><IconButton size="small" aria-label="Kağıt cinsi üsttekiyle aynı" onClick={e => copyAbove(idx, { materialKey: above.materialKey }, e.shiftKey)}><SameAsAboveIcon fontSize="small" /></IconButton></Tooltip>}
+                    </Stack></TableCell>}
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                       <Tooltip title="Çoğalt"><IconButton size="small" aria-label="Satırı çoğalt" onClick={() => { const copy = newLine({ ...l, name: l.name ? `${l.name} (kopya)` : '' }); const next = [...lines]; next.splice(idx + 1, 0, copy); onChange(next); }}><ContentCopyIcon fontSize="small" /></IconButton></Tooltip>
                       <Tooltip title="Sil"><span><IconButton size="small" aria-label="Satırı sil" disabled={lines.length === 1} onClick={() => onChange(lines.filter((x) => x.key !== l.key))}><DeleteIcon fontSize="small" /></IconButton></span></Tooltip>
                     </TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell colSpan={8} sx={{ py: 0, borderBottom: expanded ? undefined : 0 }}>
+                    <TableCell colSpan={showMaterials ? 8 : 7} sx={{ py: 0, borderBottom: expanded ? undefined : 0 }}>
                       <Collapse in={expanded} unmountOnExit>
                         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '2fr 1fr 1fr 1fr' }, gap: 2, py: 1.5 }}>
                           <TextField label="Not" value={l.notes} onChange={(e) => update(l.key, { notes: e.target.value })} />
