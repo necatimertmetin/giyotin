@@ -213,7 +213,8 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
           <TableBody>
             {lines.map((l, idx) => {
               const err = lineErrors(l);
-              const showErr = l.name !== '' || l.width !== null || l.height !== null || l.quantity !== null;
+              // Do not flag untouched empty fields while a new product is being entered.
+              const showNameError = l.width !== null && l.height !== null && l.quantity !== null;
               const nofit = fitsNowhere(l, stock, settings);
               const expanded = open.has(l.key);
               const above = lines[idx - 1];
@@ -230,12 +231,12 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
                       {l.artworkId && images.get(l.artworkId) && (
                         <Box component="img" src={images.get(l.artworkId)} alt="" data-testid={`line-artwork-${idx}`} sx={{ width: 44, height: 44, objectFit: 'contain', flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: 0.5, bgcolor: '#fff' }} />
                       )}
-                      <TextField fullWidth placeholder="Örn. Flyer" value={l.name} onChange={(e) => update(l.key, { name: e.target.value })} error={showErr && !!err.name} inputProps={{ 'aria-label': 'Ürün adı', 'data-testid': `line-name-${idx}` }} />
+                      <TextField fullWidth placeholder="Örn. Flyer" value={l.name} onChange={(e) => update(l.key, { name: e.target.value })} error={showNameError && !!err.name} inputProps={{ 'aria-label': 'Ürün adı', 'data-testid': `line-name-${idx}` }} />
                       </Stack>
                       {nofit && <Chip size="small" color="error" label="Hiçbir stoğa sığmıyor" sx={{ mt: 0.5 }} data-testid={`line-nofit-${idx}`} />}
                     </TableCell>
-                    <TableCell><NumberField fullWidth unit="mm" value={l.width} onChange={(v) => update(l.key, { width: v })} error={showErr && !!err.width} helperText={showErr ? err.width : undefined} inputProps={{ 'aria-label': 'Genişlik', 'data-testid': `line-width-${idx}` }} /></TableCell>
-                    <TableCell><NumberField fullWidth unit="mm" value={l.height} onChange={(v) => update(l.key, { height: v })} error={showErr && !!err.height} helperText={showErr ? err.height : undefined} inputProps={{ 'aria-label': 'Yükseklik', 'data-testid': `line-height-${idx}` }} /></TableCell>
+                    <TableCell><NumberField fullWidth unit="mm" value={l.width} onChange={(v) => update(l.key, { width: v })} error={l.width !== null && !!err.width} helperText={l.width !== null ? err.width : undefined} inputProps={{ 'aria-label': 'Genişlik', 'data-testid': `line-width-${idx}` }} /></TableCell>
+                    <TableCell><NumberField fullWidth unit="mm" value={l.height} onChange={(v) => update(l.key, { height: v })} error={l.height !== null && !!err.height} helperText={l.height !== null ? err.height : undefined} inputProps={{ 'aria-label': 'Yükseklik', 'data-testid': `line-height-${idx}` }} /></TableCell>
                     <TableCell padding="none">
                       {above && (
                         <Tooltip title="Ölçüler üsttekiyle aynı · Shift: aşağıdaki tüm satırlar">
@@ -243,7 +244,7 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
                         </Tooltip>
                       )}
                     </TableCell>
-                    <TableCell><Stack direction="row" alignItems="center"><NumberField fullWidth value={l.quantity} onChange={(v) => update(l.key, { quantity: v })} error={showErr && !!err.quantity} helperText={showErr ? err.quantity : undefined} inputProps={{ 'aria-label': 'Adet', 'data-testid': `line-qty-${idx}` }} />{above && <Tooltip title="Adet üsttekiyle aynı · Shift: aşağıdaki tüm satırlar"><span><IconButton size="small" disabled={above.quantity === null} aria-label="Adet üsttekiyle aynı" onClick={e => copyAbove(idx, { quantity: above.quantity }, e.shiftKey)}><SameAsAboveIcon fontSize="small" /></IconButton></span></Tooltip>}</Stack></TableCell>
+                    <TableCell><Stack direction="row" alignItems="center"><NumberField fullWidth value={l.quantity} onChange={(v) => update(l.key, { quantity: v })} error={l.quantity !== null && !!err.quantity} helperText={l.quantity !== null ? err.quantity : undefined} inputProps={{ 'aria-label': 'Adet', 'data-testid': `line-qty-${idx}` }} />{above && <Tooltip title="Adet üsttekiyle aynı · Shift: aşağıdaki tüm satırlar"><span><IconButton size="small" disabled={above.quantity === null} aria-label="Adet üsttekiyle aynı" onClick={e => copyAbove(idx, { quantity: above.quantity }, e.shiftKey)}><SameAsAboveIcon fontSize="small" /></IconButton></span></Tooltip>}</Stack></TableCell>
                     {showMaterials && <TableCell><Stack direction="row" alignItems="center">
                       <TextField select fullWidth value={l.materialKey ?? ''} onChange={(e) => update(l.key, { materialKey: e.target.value || null })} inputProps={{ 'aria-label': 'Kağıt cinsi' }} SelectProps={{ displayEmpty: true, renderValue: (v) => (v === '' ? 'Fark etmez' : (materials.find((m) => m.key === v)?.label ?? String(v))) }}>
                         <MenuItem value="">Fark etmez</MenuItem>
