@@ -63,7 +63,7 @@ describe('layout ("kalıp") plans', () => {
     input([piece('flyer', 100, 150, 1000), piece('ornek', 123, 175, 2000)], [stock('a0', 841, 1189, 10000)], {
       kerf: 3,
       edgeMargin: 5,
-      edgeMargins: { top: 0, right: 5, bottom: 0, left: 0 },
+      edgeMargins: { top: 0, right: 0, bottom: 5, left: 0 },
       bladeLength: 870,
       minOffcutWidth: 100,
       minOffcutHeight: 100,
