@@ -190,13 +190,13 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
 
   return (
     <Paper
-      sx={{ overflow: 'hidden', position: 'relative', outline: dragging ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: -2 }}
+      sx={{ width: '100%', maxWidth: showMaterials ? 1200 : 960, alignSelf: 'flex-start', overflow: 'hidden', position: 'relative', outline: dragging ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: -2 }}
       onDragOver={onDragOver}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
       onDrop={onDrop}
       data-testid="order-drop"
     >
-      <TableContainer sx={{ maxWidth: showMaterials ? 1200 : 900 }}>
+      <TableContainer>
         <Table size="small" data-testid="order-lines">
           <TableHead>
             <TableRow>
@@ -260,13 +260,13 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
                   <TableRow>
                     <TableCell colSpan={showMaterials ? 8 : 7} sx={{ py: 0, borderBottom: expanded ? undefined : 0 }}>
                       <Collapse in={expanded} unmountOnExit>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '2fr 1fr 1fr 1fr' }, gap: 2, py: 1.5 }}>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(0, 2fr) repeat(3, minmax(0, 1fr))' }, gap: 2, py: 1.5 }}>
                           <TextField label="Not" value={l.notes} onChange={(e) => update(l.key, { notes: e.target.value })} />
                           <TextField select label="Gerekli lif yönü" value={l.grain} onChange={(e) => update(l.key, { grain: e.target.value as DraftLine['grain'] })}>
                             {Object.entries(GRAIN_PIECE_LABEL).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
                           </TextField>
-                          <NumberField label="Min. kabul edilebilir genişlik" unit="mm" value={l.minWidth} onChange={(v) => update(l.key, { minWidth: v })} />
-                          <NumberField label="Min. kabul edilebilir yükseklik" unit="mm" value={l.minHeight} onChange={(v) => update(l.key, { minHeight: v })} />
+                          <NumberField InputLabelProps={{ shrink: true }} label="Min. genişlik" unit="mm" value={l.minWidth} onChange={(v) => update(l.key, { minWidth: v })} />
+                          <NumberField InputLabelProps={{ shrink: true }} label="Min. yükseklik" unit="mm" value={l.minHeight} onChange={(v) => update(l.key, { minHeight: v })} />
                         </Box>
                         <Typography variant="caption" color="text.secondary" sx={{ pb: 1, display: 'block' }}>
                           Minimum ölçüler şimdilik yalnızca kayıt amaçlıdır (gelecekteki üretim kısıtları için); optimizasyon tam ölçüyü üretir.
