@@ -200,7 +200,13 @@ export function SheetViewer({ sheet, pieces, selection, onSelect, step = null, o
     return sh ? { transform: `translate(${sh.dx}px, ${sh.dy}px)`, transition: 'transform 520ms cubic-bezier(0.2, 0.7, 0.2, 1)' } : undefined;
   };
   const selectedCut = selection?.kind === 'cut' ? selection.node : null;
-  const trim = Math.max(sheet.usable.x, 0);
+  const trim = Math.max(
+    0,
+    sheet.usable.x,
+    sheet.usable.y,
+    W - sheet.usable.x - sheet.usable.w,
+    H - sheet.usable.y - sheet.usable.h,
+  );
 
   const miniScale = 120 / Math.max(DW, DH);
 

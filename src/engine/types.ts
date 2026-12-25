@@ -77,6 +77,16 @@ export interface CuttingSettings {
 export const edgeMarginsOf = (s: Pick<CuttingSettings, 'edgeMargin' | 'edgeMargins'>): EdgeMargins =>
   s.edgeMargins ?? { top: s.edgeMargin, right: s.edgeMargin, bottom: s.edgeMargin, left: s.edgeMargin };
 
+/** Maps landscape edge margins to the stock's original coordinate system. */
+export function stockEdgeMarginsOf(
+  settings: Pick<CuttingSettings, 'edgeMargin' | 'edgeMargins'>,
+  stock: { width: number; height: number },
+): EdgeMargins {
+  const margins = edgeMarginsOf(settings);
+  if (stock.width >= stock.height) return margins;
+  return { top: margins.right, right: margins.bottom, bottom: margins.left, left: margins.top };
+}
+
 export const DEFAULT_SETTINGS: CuttingSettings = {
   kerf: 3,
   edgeMargin: 0,

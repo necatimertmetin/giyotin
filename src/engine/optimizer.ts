@@ -17,7 +17,7 @@ import {
   type SheetSearchConfig,
 } from './sheetSearch';
 import { clusterPieces } from './cluster';
-import { cutSteps, edgeMarginsOf } from './types';
+import { cutSteps, stockEdgeMarginsOf } from './types';
 import type {
   CuttingSettings,
   OptimizationInput,
@@ -127,13 +127,12 @@ const bladeOf = (s: CuttingSettings): number => (s.bladeLength !== undefined && 
 
 /** A stock item can only be cut apart if the blade spans one of its two (trimmed) sides. */
 function cuttable(settings: CuttingSettings, s: { width: number; height: number }): boolean {
-  const m = edgeMarginsOf(settings);
+  const m = stockEdgeMarginsOf(settings, s);
   return Math.min(s.width - m.left - m.right, s.height - m.top - m.bottom) <= bladeOf(settings);
 }
 
 function preflight(input: OptimizationInput): { issues: PreflightIssue[]; placeable: boolean[] } {
   const issues: PreflightIssue[] = [];
-  const m = edgeMarginsOf(input.settings);
   const placeable = input.pieces.map((piece) => {
     const valid = Number.isFinite(piece.width) && Number.isFinite(piece.height) && piece.width > 0 && piece.height > 0;
     if (!valid) {
@@ -159,12 +158,13 @@ function preflight(input: OptimizationInput): { issues: PreflightIssue[]; placea
       issues.push({ pieceId: piece.id, kind: 'blade-length', message: `${piece.name}: the blade is shorter than both sides of every eligible stock item` });
       return false;
     }
-    const fitsSomewhere = cuttableMatches.some((s) =>
-      allowedOrientations(
+    const fitsSomewhere = cuttableMatches.some((s) => {
+      const m = stockEdgeMarginsOf(input.settings, s);
+      return allowedOrientations(
         { w: piece.width, h: piece.height, allowRotation: piece.allowRotation, grain: piece.grain },
         s,
-      ).some((o) => toUnits(o.w) <= toUnits(s.width - m.left - m.right) && toUnits(o.h) <= toUnits(s.height - m.top - m.bottom)),
-    );
+      ).some((o) => toUnits(o.w) <= toUnits(s.width - m.left - m.right) && toUnits(o.h) <= toUnits(s.height - m.top - m.bottom));
+    });
     if (!fitsSomewhere) {
       issues.push({ pieceId: piece.id, kind: 'no-fit', message: `${piece.name}: larger than every eligible stock item` });
       return false;
@@ -1005,11 +1005,11 @@ export function optimize(input: OptimizationInput, options: OptimizeOptions = {}
   const { issues, placeable } = preflight(input);
 
   const kerf = toUnits(settings.kerf);
-  const margin = edgeMarginsOf(settings);
   const minW = toUnits(settings.minOffcutWidth);
   const minH = toUnits(settings.minOffcutHeight);
 
   const stocks: StockCtx[] = input.stocks.map((s, index) => {
+    const margin = stockEdgeMarginsOf(settings, s);
     const usable: Rect = {
       x: toUnits(margin.left),
       y: toUnits(margin.top),
