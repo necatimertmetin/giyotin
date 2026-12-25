@@ -1,6 +1,6 @@
 import { Alert, Autocomplete, Box, Button, CircularProgress, Paper, Stack, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import SaveIcon from '@mui/icons-material/SaveOutlined';
+import CheckIcon from '@mui/icons-material/CheckCircleOutline';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -22,6 +22,21 @@ import { issueText } from '../labels';
 /** Search effort is not a user setting: a wide beam and a generous time limit always apply. */
 const SEARCH = { searchWidth: 6, maxRuntimeMs: 8000 } as const;
 
+interface JobDraft {
+  key: string;
+  orderId: number | null;
+  name: string;
+  notes: string;
+  lines: DraftLine[];
+  settings: CuttingSettings;
+  skipped: number[];
+}
+const DRAFT_KEY = 'giyotin.job-drafts.v1';
+function readDrafts(): { active: string | null; drafts: JobDraft[] } {
+  try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') ?? { active: null, drafts: [] }; }
+  catch { return { active: null, drafts: [] }; }
+}
+
 export function NewJobPage(): ReactElement {
   const navigate = useNavigate();
   const toast = useToast();
@@ -30,11 +45,16 @@ export function NewJobPage(): ReactElement {
   const profiles = useLoad(api.profiles.list);
   const printMachines = useLoad(api.printMachines.list);
 
-  const [settings, setSettings] = useState<CuttingSettings>(DEFAULT_SETTINGS);
-  const [orderId, setOrderId] = useState<number | null>(null);
-  const [orderName, setOrderName] = useState('');
-  const [orderNotes, setOrderNotes] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([newLine()]);
+  const [initial] = useState(readDrafts);
+  const restored = initial.drafts.find(d => d.key === initial.active);
+  const [draftKey, setDraftKey] = useState(() => restored?.key ?? crypto.randomUUID());
+  const [drafts, setDrafts] = useState(initial.drafts);
+  const [saveStatus, setSaveStatus] = useState('Henüz değişiklik yok');
+  const [settings, setSettings] = useState<CuttingSettings>(restored?.settings ?? DEFAULT_SETTINGS);
+  const [orderId, setOrderId] = useState<number | null>(restored?.orderId ?? null);
+  const [orderName, setOrderName] = useState(restored?.name ?? '');
+  const [orderNotes, setOrderNotes] = useState(restored?.notes ?? '');
+  const [lines, setLines] = useState<DraftLine[]>(restored?.lines ?? [newLine()]);
   const undo = useRef<DraftLine[][]>([]);
   const redo = useRef<DraftLine[][]>([]);
   const editLines = (next: DraftLine[]): void => {
@@ -59,7 +79,7 @@ export function NewJobPage(): ReactElement {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [lines]);
-  const [skippedStock, setSkippedStock] = useState<Set<number>>(new Set());
+  const [skippedStock, setSkippedStock] = useState<Set<number>>(new Set(restored?.skipped ?? []));
   const [run, setRun] = useState<RunDto | null>(null);
   const [selectedPlan, setSelectedPlan] = useState('');
   const [running, setRunning] = useState(false);
@@ -69,7 +89,7 @@ export function NewJobPage(): ReactElement {
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    api.settings.get().then(setSettings).catch(() => undefined);
+    if (!restored) api.settings.get().then(setSettings).catch(() => undefined);
   }, []);
 
   // The blade length is a property of the machine (Ayarlar), not of the job.
@@ -102,16 +122,32 @@ export function NewJobPage(): ReactElement {
     return () => clearTimeout(t);
   }, [signature, valid, run]);
 
-  const loadOrder = (o: OrderDto | null): void => {
+  const currentDraft = useMemo<JobDraft>(() => ({ key: draftKey, orderId, name: orderName, notes: orderNotes, lines, settings, skipped: [...skippedStock] }), [draftKey, orderId, orderName, orderNotes, lines, settings, skippedStock]);
+  const meaningful = orderId !== null || !!orderName.trim() || !!orderNotes.trim() || lines.some(l => l.name.trim() || l.width !== null || l.height !== null || l.quantity !== null || l.notes.trim() || l.artworkId);
+  useEffect(() => {
+    try {
+      const next = readDrafts().drafts.filter(d => d.key !== draftKey);
+      if (meaningful) next.push(currentDraft);
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ active: meaningful ? draftKey : null, drafts: next }));
+      setDrafts(next);
+      setSaveStatus(meaningful ? 'Taslak kaydedildi' : 'Henüz değişiklik yok');
+    } catch { setSaveStatus('Kaydedilemedi'); }
+  }, [currentDraft, meaningful, draftKey]);
+
+  const loadOrder = (o: OrderDto | null, draft?: JobDraft): void => {
     abortRef.current?.abort();
     setRun(null);
     ranSignature.current = null;
-    setOrderId(o?.id ?? null);
-    setOrderName(o?.name ?? '');
-    setOrderNotes(o?.notes ?? '');
+    const saved = draft ?? (o ? drafts.find(d => d.orderId === o.id) : undefined);
+    setDraftKey(saved?.key ?? crypto.randomUUID());
+    setOrderId(saved?.orderId ?? o?.id ?? null);
+    setOrderName(saved?.name ?? o?.name ?? '');
+    setOrderNotes(saved?.notes ?? o?.notes ?? '');
+    setSkippedStock(new Set(saved?.skipped ?? []));
+    if (saved) setSettings(saved.settings);
     undo.current = [];
     redo.current = [];
-    setLines(o ? o.lines.map(fromDto) : [newLine()]);
+    setLines(saved?.lines ?? (o ? o.lines.map(fromDto) : [newLine()]));
   };
 
   const optimize = async (): Promise<void> => {
@@ -142,27 +178,46 @@ export function NewJobPage(): ReactElement {
     }
   };
 
-  const saveOrder = async (): Promise<void> => {
-    if (!orderName.trim()) return setError('Siparişi kaydetmek için bir ad girin.');
-    if (!lines.every(isValid)) return setError('Kaydetmeden önce satırlardaki hataları düzeltin.');
-    try {
-      const body = { name: orderName.trim(), notes: orderNotes.trim() || null, lines: lines.map(toDto) };
-      const saved = orderId ? await api.orders.update(orderId, body) : await api.orders.create(body);
-      setOrderId(saved.id);
-      setError(null);
-      toast('Sipariş kaydedildi.');
-      orders.reload();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Kaydedilemedi.');
-    }
-  };
+  // Complete orders are also synchronized to the existing order API. Incomplete
+  // edits remain losslessly available in the local draft collection.
+  const syncQueue = useRef<Promise<void>>(Promise.resolve());
+  const activeKey = useRef(draftKey);
+  activeKey.current = draftKey;
+  useEffect(() => {
+    if (!meaningful || !lines.length || !lines.every(isValid)) return;
+    const body = { name: orderName.trim() || 'İsimsiz sipariş', notes: orderNotes.trim() || null, lines: lines.map(toDto) };
+    const timer = setTimeout(() => {
+      syncQueue.current = syncQueue.current.catch(() => undefined).then(async () => {
+        const stored = readDrafts();
+        const draft = stored.drafts.find(d => d.key === draftKey);
+        if (!draft) return;
+        const id = draft.orderId;
+        try {
+          const saved = id ? await api.orders.update(id, body) : await api.orders.create(body);
+          const latest = readDrafts();
+          const next = latest.drafts.map(d => d.key === draftKey ? { ...d, orderId: saved.id } : d);
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...latest, drafts: next }));
+          setDrafts(next);
+          if (activeKey.current === draftKey) setOrderId(saved.id);
+          orders.reload();
+        } catch { if (activeKey.current === draftKey) setSaveStatus('Taslak kaydedildi · Sipariş eşitlenemedi'); }
+      });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [draftKey, orderName, orderNotes, lines, meaningful]);
 
   const deleteOrder = async (): Promise<void> => {
-    if (!orderId) return;
-    await api.orders.remove(orderId);
-    toast('Sipariş silindi.');
-    loadOrder(null);
-    orders.reload();
+    try {
+      await syncQueue.current;
+      const stored = readDrafts();
+      const id = stored.drafts.find(d => d.key === draftKey)?.orderId ?? orderId;
+      if (id) await api.orders.remove(id);
+      const next = stored.drafts.filter(d => d.key !== draftKey);
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ active: null, drafts: next }));
+      setDrafts(next);
+      loadOrder(null);
+      orders.reload();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Silinemedi.'); }
   };
 
   optimizeRef.current = optimize;
@@ -207,8 +262,13 @@ export function NewJobPage(): ReactElement {
             />
             <TextField label="Sipariş adı" value={orderName} onChange={(e) => setOrderName(e.target.value)} sx={{ flex: 1 }} inputProps={{ 'data-testid': 'order-name' }} />
             <TextField label="Not" value={orderNotes} onChange={(e) => setOrderNotes(e.target.value)} sx={{ flex: 1 }} />
-            <Button startIcon={<SaveIcon />} variant="outlined" color="secondary" onClick={saveOrder} data-testid="save-order">Kaydet</Button>
-            {orderId && <Button startIcon={<DeleteIcon />} color="error" onClick={deleteOrder}>Sil</Button>}
+            <Button startIcon={<AddIcon />} onClick={() => loadOrder(null)}>Yeni</Button>
+            {meaningful && <Button startIcon={<DeleteIcon />} color="error" onClick={deleteOrder}>Sil</Button>}
+          </Stack>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+            <CheckIcon fontSize="small" color={saveStatus === 'Taslak kaydedildi' ? 'success' : 'disabled'} />
+            <Typography variant="caption" color="text.secondary">{saveStatus}</Typography>
+            {drafts.filter(d => d.orderId === null && d.key !== draftKey).map(d => <Button key={d.key} size="small" onClick={() => loadOrder(null, d)}>{d.name || 'İsimsiz sipariş'}</Button>)}
           </Stack>
           <OrderEditor lines={lines} onChange={editLines} stock={chosenStock} materials={materials} settings={effective} />
           <Stack direction="row" justifyContent="space-between">
