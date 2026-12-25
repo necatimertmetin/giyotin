@@ -130,11 +130,12 @@ export function NewJobPage(): ReactElement {
       if (meaningful) next.push(currentDraft);
       localStorage.setItem(DRAFT_KEY, JSON.stringify({ active: meaningful ? draftKey : null, drafts: next }));
       setDrafts(next);
-      setSaveStatus(meaningful ? 'Taslak kaydedildi' : 'Henüz değişiklik yok');
+      if (!meaningful) setSaveStatus('Henüz değişiklik yok');
     } catch { setSaveStatus('Kaydedilemedi'); }
   }, [currentDraft, meaningful, draftKey]);
 
   const loadOrder = (o: OrderDto | null, draft?: JobDraft): void => {
+    flushSave.current();
     abortRef.current?.abort();
     setRun(null);
     ranSignature.current = null;
@@ -162,7 +163,9 @@ export function NewJobPage(): ReactElement {
     setRunning(true);
     setError(null);
     try {
+      flushSave.current();
       await syncQueue.current;
+      if (controller.signal.aborted) return;
       const persistedId = readDrafts().drafts.find(d => d.key === draftKey)?.orderId ?? orderId;
       const result = await api.optimize({ orderId: persistedId, lines: lines.map(toDto), settings: { ...effective, ...SEARCH }, stockIds }, controller.signal);
       if (controller.signal.aborted) return;
@@ -183,13 +186,21 @@ export function NewJobPage(): ReactElement {
   // Complete orders are also synchronized to the existing order API. Incomplete
   // edits remain losslessly available in the local draft collection.
   const syncQueue = useRef<Promise<void>>(Promise.resolve());
+  const flushSave = useRef<() => void>(() => undefined);
+  const cancelSave = useRef<() => void>(() => undefined);
+  const revision = useRef(0);
   const activeKey = useRef(draftKey);
   activeKey.current = draftKey;
   useEffect(() => {
     if (!meaningful) return;
     const body = { name: orderName.trim() || 'İsimsiz sipariş', notes: orderNotes.trim() || null, lines: lines.map(toDto), draft: currentDraft };
     setSaveStatus('Kaydediliyor…');
-    const timer = setTimeout(() => {
+    const version = ++revision.current;
+    let pending = true;
+    const flush = (): void => {
+      if (!pending) return;
+      pending = false;
+      clearTimeout(timer);
       syncQueue.current = syncQueue.current.catch(() => undefined).then(async () => {
         const stored = readDrafts();
         const draft = stored.drafts.find(d => d.key === draftKey);
@@ -201,15 +212,19 @@ export function NewJobPage(): ReactElement {
           const next = latest.drafts.map(d => d.key === draftKey ? { ...d, orderId: saved.id } : d);
           localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...latest, drafts: next }));
           setDrafts(next);
-          if (activeKey.current === draftKey) { setOrderId(saved.id); setSaveStatus('Kaydedildi'); }
+          if (activeKey.current === draftKey) { setOrderId(saved.id); if (revision.current === version) setSaveStatus('Kaydedildi'); }
           orders.reload();
-        } catch { if (activeKey.current === draftKey) setSaveStatus('Taslak kaydedildi · Sipariş eşitlenemedi'); }
+        } catch { if (activeKey.current === draftKey && revision.current === version) setSaveStatus('Taslak kaydedildi · Sipariş eşitlenemedi'); }
       });
-    }, 700);
-    return () => clearTimeout(timer);
+    };
+    const timer = setTimeout(flush, 700);
+    flushSave.current = flush;
+    cancelSave.current = () => { pending = false; clearTimeout(timer); };
+    return () => { pending = false; clearTimeout(timer); };
   }, [draftKey, orderName, orderNotes, lines, settings, skippedStock, meaningful]);
 
   const deleteOrder = async (): Promise<void> => {
+    cancelSave.current();
     try {
       await syncQueue.current;
       const stored = readDrafts();

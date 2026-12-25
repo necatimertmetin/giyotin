@@ -7,7 +7,7 @@ import { initSchema, SCHEMA } from '../server/schema';
 import { seedIfEmpty } from '../server/seed';
 import { HttpError } from '../server/services';
 import { DEFAULT_SETTINGS } from '../src/engine';
-import type { JobDto, RunDto, StockItemDto } from '../src/shared/api';
+import type { JobDto, RunDto, StockItemDto, OrderDto } from '../src/shared/api';
 
 /**
  * The browser-only (GitHub Pages) build runs the server's route handlers on sql.js. These tests drive the same
@@ -139,5 +139,31 @@ describe('artwork previews', () => {
     routes = buildRoutes(db, inlineOptimizer);
     const orders = await call<Array<{ lines: Array<{ name: string; artworkId: string | null }> }>>('GET', '/api/orders');
     expect(orders[0]!.lines[0]).toMatchObject({ name: 'Flyer', artworkId: null });
+  });
+});
+
+describe('order autosave', () => {
+  const draft = { key: 'draft-one', name: '', notes: 'Not', lines: [{ ...line, key: 'line-one', width: null, notes: '' }], settings, skipped: [42] };
+  const body = { name: 'İsimsiz sipariş', notes: 'Not', lines: [], draft };
+
+  it('preserves incomplete rows and settings across database export and reopen', async () => {
+    const saved = await call<OrderDto>('POST', '/api/orders', body);
+    expect(saved.lines).toEqual([]);
+    const SQL = await initSqlJs();
+    const reopened = new SQL.Database(raw.export());
+    initSchema(adaptSqlJs(reopened));
+    routes = buildRoutes(adaptSqlJs(reopened), inlineOptimizer);
+    expect((await call<OrderDto>('GET', `/api/orders/${saved.id}`)).draft).toEqual(draft);
+  });
+
+  it('retries creation without duplicating a draft and keeps distinct unnamed orders', async () => {
+    const first = await call<OrderDto>('POST', '/api/orders', body);
+    const retry = await call<OrderDto>('POST', '/api/orders', { ...body, name: 'Renamed', draft: { ...draft, name: 'Renamed' } });
+    expect(retry.id).toBe(first.id);
+    const second = await call<OrderDto>('POST', '/api/orders', { ...body, draft: { ...draft, key: 'draft-two' } });
+    expect(second.id).not.toBe(first.id);
+    expect(await call<OrderDto[]>('GET', '/api/orders')).toHaveLength(2);
+    await call('DELETE', `/api/orders/${first.id}`);
+    expect((await call<OrderDto[]>('GET', '/api/orders')).map(o => o.id)).toEqual([second.id]);
   });
 });
