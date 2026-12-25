@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS orders (
   name TEXT NOT NULL,
   notes TEXT,
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','completed')),
+  draft_json TEXT,
+  draft_key TEXT UNIQUE,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
