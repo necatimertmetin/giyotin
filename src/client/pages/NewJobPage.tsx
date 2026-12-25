@@ -60,6 +60,7 @@ export function NewJobPage(): ReactElement {
     return () => window.removeEventListener('keydown', key);
   }, [lines]);
   const [skippedStock, setSkippedStock] = useState<Set<number>>(new Set());
+  const [stage, setStage] = useState<'order' | 'plans'>('order');
   const [run, setRun] = useState<RunDto | null>(null);
   const [selectedPlan, setSelectedPlan] = useState('');
   const [running, setRunning] = useState(false);
@@ -97,12 +98,13 @@ export function NewJobPage(): ReactElement {
   const outdated = run !== null && ranSignature.current !== signature;
   // Plans are calculated as soon as the order is valid and again whenever the order or a setting changes.
   useEffect(() => {
-    if (!valid || ranSignature.current === signature) return;
+    if (stage !== 'plans' || !valid || ranSignature.current === signature) return;
     const t = setTimeout(() => void optimizeRef.current(), run ? 900 : 150);
     return () => clearTimeout(t);
-  }, [signature, valid, run]);
+  }, [signature, valid, run, stage]);
 
   const loadOrder = (o: OrderDto | null): void => {
+    abortRef.current?.abort();
     setRun(null);
     ranSignature.current = null;
     setOrderId(o?.id ?? null);
@@ -126,6 +128,7 @@ export function NewJobPage(): ReactElement {
     setError(null);
     try {
       const result = await api.optimize({ orderId, lines: lines.map(toDto), settings: { ...effective, ...SEARCH }, stockIds }, controller.signal);
+      if (controller.signal.aborted) return;
       setRun(result);
       setSelectedPlan(result.result.plans[0]?.id ?? '');
       // The last used settings become the starting point of the next job.
@@ -189,10 +192,15 @@ export function NewJobPage(): ReactElement {
       <ErrorNote message={error} />
 
       <Stack spacing={3}>
-        <Stack spacing={2}>
+        <SettingsStep
+          stage={stage}
+          onStageChange={next => { if (next === 'order') { abortRef.current?.abort(); ranSignature.current = null; } setStage(next); }}
+          canRun={valid}
+          stockPicker={<StockPicker stock={usableStock} skipped={skippedStock} onChange={setSkippedStock} />}
+          editor={<Stack spacing={2} sx={{ minWidth: 0 }}>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
             <Autocomplete
-              sx={{ minWidth: 300 }}
+              sx={{ minWidth: 180, flex: 1 }}
               options={orders.data ?? []}
               value={orders.data?.find((o) => o.id === orderId) ?? null}
               getOptionLabel={(o) => o.name}
@@ -209,10 +217,7 @@ export function NewJobPage(): ReactElement {
           <Stack direction="row" justifyContent="space-between">
             <Button startIcon={<AddIcon />} onClick={() => editLines([...lines, newLine()])} data-testid="add-line">Ürün satırı ekle</Button>
           </Stack>
-          <StockPicker stock={usableStock} skipped={skippedStock} onChange={setSkippedStock} />
-        </Stack>
-
-        <SettingsStep
+        </Stack>}
           settings={effective}
           machineName={machine?.name ?? null}
           onChange={({ bladeLength: _, ...s }) => setSettings(s)}
@@ -220,7 +225,7 @@ export function NewJobPage(): ReactElement {
           printMachines={printMachines.data ?? []}
           onProfilesChanged={profiles.reload}
           running={running}
-          onRun={() => void optimize()}
+          onRun={() => { setStage('plans'); if (stage === 'plans') void optimize(); else ranSignature.current = null; }}
           onCancel={() => abortRef.current?.abort()}
           planCount={run?.result.plans.length ?? 0}
           results={

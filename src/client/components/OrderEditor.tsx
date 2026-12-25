@@ -190,7 +190,7 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
 
   return (
     <Paper
-      sx={{ width: '100%', maxWidth: showMaterials ? 1200 : 960, alignSelf: 'flex-start', overflow: 'hidden', position: 'relative', outline: dragging ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: -2 }}
+      sx={{ width: '100%', overflow: 'hidden', position: 'relative', outline: dragging ? '2px dashed' : 'none', outlineColor: 'primary.main', outlineOffset: -2 }}
       onDragOver={onDragOver}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
       onDrop={onDrop}
