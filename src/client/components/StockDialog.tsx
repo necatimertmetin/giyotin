@@ -120,7 +120,7 @@ export function StockDialog({ open, kind, initial, customPapers, onClose, onSave
         <Stack spacing={2}>
           {error && <Alert severity="error" data-testid="stock-error">{error}</Alert>}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
-            <TextField label="Kağıt adı / cinsi" required value={form.name} onChange={(e) => set('name', e.target.value)} helperText="Örn. Kuşe 135 gr. Aynı ad, gramaj, renk ve yüzeye sahip stoklar aynı malzeme sayılır." inputProps={{ 'data-testid': 'stock-name' }} />
+            <TextField label="Kağıt adı / cinsi" required value={form.name} onChange={(e) => set('name', e.target.value)} helperText="Örn. Kuşe 135 gr. Yalnızca ölçüden oluşan adlar (41x57 gibi) malzeme türü sayılmaz. Gramaj, renk ve yüzey farkları korunur." inputProps={{ 'data-testid': 'stock-name' }} />
             <Autocomplete<FormatOption, false, false, true>
               freeSolo
               options={options}

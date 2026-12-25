@@ -134,7 +134,7 @@ function fitsNowhere(l: DraftLine, stock: StockItemDto[], settings: CuttingSetti
 export function OrderEditor({ lines, onChange, stock, materials, settings }: Props): ReactElement {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const update = (key: string, patch: Partial<DraftLine>): void => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const showMaterials = materials.length > 1 || lines.some(l => l.materialKey !== null);
+  const showMaterials = materials.length > 1 || lines.some(l => l.materialKey !== null && !materials.some(m => m.key === l.materialKey));
   const copyAbove = (idx: number, patch: Partial<DraftLine>, all: boolean): void => onChange(lines.map((l, i) => (i === idx || (all && i > idx)) ? { ...l, ...patch } : l));
   const images = useArtworks(lines.map((l) => l.artworkId));
   const toast = useToast();
@@ -205,7 +205,7 @@ export function OrderEditor({ lines, onChange, stock, materials, settings }: Pro
               <TableCell sx={{ width: 130, minWidth: 130 }}>Genişlik</TableCell>
               <TableCell sx={{ width: 130, minWidth: 130 }}>Yükseklik</TableCell>
               <TableCell padding="none" sx={{ width: 40 }} />
-              <TableCell sx={{ width: 120, minWidth: 120 }}>Adet</TableCell>
+              <TableCell sx={{ width: 175, minWidth: 175 }}>Adet</TableCell>
               {showMaterials && <TableCell sx={{ minWidth: 190 }}>Kağıt cinsi</TableCell>}
               <TableCell align="right" sx={{ width: 100 }}>İşlem</TableCell>
             </TableRow>

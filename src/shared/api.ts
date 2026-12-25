@@ -177,9 +177,19 @@ export interface ApiError {
 export const normalizeKeyPart = (v: string | number | null | undefined): string =>
   v === null || v === undefined ? '' : String(v).trim().toLocaleLowerCase('tr-TR');
 
+/** A name consisting solely of a sheet format is not a material name. */
+export const isFormatOnlyName = (name: string): boolean =>
+  /^\s*\d+(?:[.,]\d+)?\s*(?:mm|cm)?\s*[x×*]\s*\d+(?:[.,]\d+)?\s*(?:mm|cm)?\s*$/i.test(name);
+
+export const canonicalMaterialKey = (key: string): string => {
+  const parts = key.split('|');
+  if (parts.length === 4 && isFormatOnlyName(parts[0]!)) parts[0] = '';
+  return parts.join('|');
+};
+
 /** Stock items with the same key are the same material (never mixed otherwise). */
 export const materialKeyOf = (s: { name: string; gsm: number | null; color: string | null; finish: string | null }): string =>
-  [normalizeKeyPart(s.name), normalizeKeyPart(s.gsm), normalizeKeyPart(s.color), normalizeKeyPart(s.finish)].join('|');
+  canonicalMaterialKey([normalizeKeyPart(s.name), normalizeKeyPart(s.gsm), normalizeKeyPart(s.color), normalizeKeyPart(s.finish)].join('|'));
 
 export const materialLabelOf = (s: { name: string; gsm: number | null; color: string | null; finish: string | null }): string =>
-  [s.name, s.gsm ? `${s.gsm} gr` : null, s.color, s.finish].filter(Boolean).join(' · ');
+  [isFormatOnlyName(s.name) ? null : s.name, s.gsm ? `${s.gsm} gr` : null, s.color, s.finish].filter(Boolean).join(' · ') || 'Belirtilmemiş kağıt';
