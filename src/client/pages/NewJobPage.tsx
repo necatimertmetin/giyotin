@@ -60,7 +60,6 @@ export function NewJobPage(): ReactElement {
     return () => window.removeEventListener('keydown', key);
   }, [lines]);
   const [skippedStock, setSkippedStock] = useState<Set<number>>(new Set());
-  const [stage, setStage] = useState<'order' | 'plans'>('order');
   const [run, setRun] = useState<RunDto | null>(null);
   const [selectedPlan, setSelectedPlan] = useState('');
   const [running, setRunning] = useState(false);
@@ -98,10 +97,10 @@ export function NewJobPage(): ReactElement {
   const outdated = run !== null && ranSignature.current !== signature;
   // Plans are calculated as soon as the order is valid and again whenever the order or a setting changes.
   useEffect(() => {
-    if (stage !== 'plans' || !valid || ranSignature.current === signature) return;
+    if (!valid || ranSignature.current === signature) return;
     const t = setTimeout(() => void optimizeRef.current(), run ? 900 : 150);
     return () => clearTimeout(t);
-  }, [signature, valid, run, stage]);
+  }, [signature, valid, run]);
 
   const loadOrder = (o: OrderDto | null): void => {
     abortRef.current?.abort();
@@ -193,8 +192,6 @@ export function NewJobPage(): ReactElement {
 
       <Stack spacing={3}>
         <SettingsStep
-          stage={stage}
-          onStageChange={next => { if (next === 'order') { abortRef.current?.abort(); ranSignature.current = null; } setStage(next); }}
           canRun={valid}
           stockPicker={<StockPicker stock={usableStock} skipped={skippedStock} onChange={setSkippedStock} />}
           editor={<Stack spacing={2} sx={{ minWidth: 0 }}>
@@ -225,7 +222,7 @@ export function NewJobPage(): ReactElement {
           printMachines={printMachines.data ?? []}
           onProfilesChanged={profiles.reload}
           running={running}
-          onRun={() => { setStage('plans'); if (stage === 'plans') void optimize(); else ranSignature.current = null; }}
+          onRun={() => void optimize()}
           onCancel={() => abortRef.current?.abort()}
           planCount={run?.result.plans.length ?? 0}
           results={

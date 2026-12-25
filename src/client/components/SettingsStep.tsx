@@ -1,4 +1,4 @@
-import { Box, Button, CircularProgress, IconButton, MenuItem, TextField, Paper, Stack, Tab, Tabs, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, MenuItem, TextField, Paper, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { useState, type ReactElement, type ReactNode } from 'react';
@@ -11,8 +11,6 @@ import { ProfileBar } from './ProfileBar';
 import { KerfIllustration, MarginIllustration, OffcutIllustration } from './SettingIllustrations';
 
 interface Props {
-  stage: 'order' | 'plans';
-  onStageChange: (stage: 'order' | 'plans') => void;
   canRun: boolean;
   editor: ReactNode;
   stockPicker: ReactNode;
@@ -42,7 +40,7 @@ function Card({ n, title, hint, children }: { n: number; title: string; hint: st
 }
 
 /** Settings on the left; on the right a live sample sheet and, after a run, the alternative plans. */
-export function SettingsStep({ stage, onStageChange, canRun, editor, stockPicker, settings, machineName, onChange, profiles, printMachines, onProfilesChanged, running, onRun, onCancel, results, planCount }: Props): ReactElement {
+export function SettingsStep({ canRun, editor, stockPicker, settings, machineName, onChange, profiles, printMachines, onProfilesChanged, running, onRun, onCancel, results, planCount }: Props): ReactElement {
   const set = (patch: Partial<CuttingSettings>): void => onChange({ ...settings, ...patch });
   const margins = edgeMarginsOf(settings);
   const matching = printMachines.findIndex(p => (Object.keys(margins) as Array<keyof EdgeMargins>).every(k => p.margins[k] === margins[k]));
@@ -58,21 +56,18 @@ export function SettingsStep({ stage, onStageChange, canRun, editor, stockPicker
     <Stack spacing={2}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" useFlexGap spacing={1}>
         <Box>
-          <Tabs value={stage} onChange={(_, next: 'order' | 'plans') => onStageChange(next)}>
-            <Tab value="order" label="1 · Sipariş ve kesim ayarları" />
-            <Tab value="plans" label="2 · Kesim planları" disabled={!canRun} />
-          </Tabs>
+          <Typography variant="h5">Sipariş ve kesim ayarları</Typography>
         </Box>
         <Stack direction="row" spacing={1}>
           {running && <Button color="inherit" onClick={onCancel} data-testid="cancel-run">İptal</Button>}
           <Button variant="contained" size="large" onClick={onRun} disabled={running || !canRun} startIcon={running ? <CircularProgress size={18} color="inherit" /> : undefined} data-testid="run-optimizer">
-            {running ? 'Hesaplanıyor…' : stage === 'order' ? 'Kesim planlarını oluştur' : 'Yeniden hesapla'}
+            {running ? 'Hesaplanıyor…' : planCount ? 'Yeniden hesapla' : 'Kesim planlarını oluştur'}
           </Button>
         </Stack>
       </Stack>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '360px minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>
-        <Stack spacing={1.5} sx={{ minWidth: 0 }}>
+        <Stack spacing={1.5} sx={{ minWidth: 0, position: { xs: 'static', lg: 'sticky' }, top: 16, maxHeight: { xs: 'none', lg: 'calc(100dvh - 32px)' }, overflowY: { xs: 'visible', lg: 'auto' }, scrollbarGutter: { lg: 'stable' }, pr: { lg: 0.5 } }}>
           {stockPicker}
           <ProfileBar settings={settings} profiles={profiles} onApply={onChange} onChanged={onProfilesChanged} />
 
@@ -152,7 +147,8 @@ export function SettingsStep({ stage, onStageChange, canRun, editor, stockPicker
         </Stack>
 
         <Box sx={{ minWidth: 0 }}>
-          {stage === 'order' ? editor : <>
+          {editor}
+          <Box sx={{ mt: 3 }}>
           <Typography variant="h6" sx={{ mb: 1 }}>{planCount > 0 ? `Alternatif planlar (${planCount})` : 'Alternatif planlar'}</Typography>
           {results ?? (
             <Paper sx={{ p: 3, display: 'flex', gap: 1.5, alignItems: 'center' }}>
@@ -160,7 +156,7 @@ export function SettingsStep({ stage, onStageChange, canRun, editor, stockPicker
               <Typography color="text.secondary">{running ? 'Planlar hesaplanıyor…' : 'Planları görmek için siparişteki ürün satırlarını eksiksiz doldurun.'}</Typography>
             </Paper>
           )}
-          </>}
+          </Box>
         </Box>
       </Box>
     </Stack>
