@@ -129,7 +129,7 @@ export async function localRequest<T>(method: string, url: string, body?: unknow
     if (method !== 'GET') {
       if (url === '/api/optimize') ctx.prune();
       // The page reloads right after an import, before a delayed save would run.
-      if (url === '/api/admin/import') await ctx.persistNow();
+      if (url === '/api/admin/import' || url.startsWith('/api/orders')) await ctx.persistNow();
       else ctx.persistSoon();
     }
     return result.body as T;

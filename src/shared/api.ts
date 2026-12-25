@@ -57,7 +57,17 @@ export interface ArtworkDto {
   data: string;
 }
 
+export interface OrderDraftDto {
+  key: string;
+  name: string;
+  notes: string;
+  lines: Array<Omit<OrderLineDto, 'width' | 'height' | 'quantity' | 'notes'> & { key: string; width: number | null; height: number | null; quantity: number | null; notes: string }>;
+  settings: CuttingSettings;
+  skipped: number[];
+}
+
 export interface OrderDto {
+  draft?: OrderDraftDto;
   id: number;
   name: string;
   notes: string | null;
@@ -68,6 +78,7 @@ export interface OrderDto {
 }
 
 export interface OrderInput {
+  draft?: OrderDraftDto;
   name: string;
   notes: string | null;
   lines: OrderLineDto[];

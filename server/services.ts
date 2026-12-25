@@ -386,6 +386,7 @@ function loadOrder(db: Db, r: Row): OrderDto {
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),
     lines,
+    ...(r.draft_json ? { draft: JSON.parse(str(r.draft_json)) } : {}),
   };
 }
 
@@ -410,10 +411,16 @@ function writeLines(db: Db, orderId: number, lines: OrderLineDto[]): void {
 export function saveOrder(db: Db, raw: Partial<OrderInput>, id?: number): OrderDto {
   const name = text(raw.name, 'Sipariş adı', true)!;
   const notes = text(raw.notes, 'Not');
-  const lines = parseLines(raw.lines);
+  const draft = raw.draft;
+  if (draft && (typeof draft.key !== 'string' || !Array.isArray(draft.lines) || !Array.isArray(draft.skipped))) bad('Taslak geçersiz.');
+  const lines = draft ? (raw.lines ?? []).filter(l => l.name.trim() && l.width > 0 && l.height > 0 && Number.isInteger(l.quantity) && l.quantity > 0).map(parseLine) : parseLines(raw.lines);
   return transaction(db, () => {
     const now = nowIso();
     let orderId = id;
+    if (orderId === undefined && draft) {
+      const existing = row(db.prepare('SELECT id FROM orders WHERE draft_key = ?').get(draft.key));
+      if (existing) orderId = num(existing.id);
+    }
     if (orderId === undefined) {
       const res = db.prepare('INSERT INTO orders (name, notes, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(name, notes, 'draft', now, now);
       orderId = Number(res.lastInsertRowid);
@@ -421,6 +428,8 @@ export function saveOrder(db: Db, raw: Partial<OrderInput>, id?: number): OrderD
       getOrder(db, orderId);
       db.prepare('UPDATE orders SET name = ?, notes = ?, updated_at = ? WHERE id = ?').run(name, notes, now, orderId);
     }
+    if (draft) db.prepare('UPDATE orders SET draft_json = ?, draft_key = ? WHERE id = ?').run(JSON.stringify(draft), draft.key, orderId);
+    else db.prepare('UPDATE orders SET draft_json = NULL WHERE id = ?').run(orderId);
     writeLines(db, orderId, lines);
     return getOrder(db, orderId);
   });

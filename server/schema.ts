@@ -151,6 +151,10 @@ CREATE INDEX IF NOT EXISTS idx_lines_order ON order_lines(order_id);
 /** Creates missing tables and adds columns that databases from older releases lack. */
 export function initSchema(db: Db): void {
   db.exec(SCHEMA);
+  const orderColumns = (db.prepare('PRAGMA table_info(orders)').all() as Array<{ name: string }>).map(c => c.name);
+  if (!orderColumns.includes('draft_json')) db.exec('ALTER TABLE orders ADD COLUMN draft_json TEXT');
+  if (!orderColumns.includes('draft_key')) db.exec('ALTER TABLE orders ADD COLUMN draft_key TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_order_draft_key ON orders(draft_key)');
   const lineColumns = (db.prepare('PRAGMA table_info(order_lines)').all() as Array<{ name: string }>).map((c) => c.name);
   if (!lineColumns.includes('artwork_id')) db.exec('ALTER TABLE order_lines ADD COLUMN artwork_id TEXT');
 }

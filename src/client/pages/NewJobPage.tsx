@@ -138,7 +138,7 @@ export function NewJobPage(): ReactElement {
     abortRef.current?.abort();
     setRun(null);
     ranSignature.current = null;
-    const saved = draft ?? (o ? drafts.find(d => d.orderId === o.id) : undefined);
+    const saved = draft ?? (o ? drafts.find(d => d.orderId === o.id) ?? (o.draft ? { ...o.draft, orderId: o.id } : undefined) : undefined);
     setDraftKey(saved?.key ?? crypto.randomUUID());
     setOrderId(saved?.orderId ?? o?.id ?? null);
     setOrderName(saved?.name ?? o?.name ?? '');
@@ -162,7 +162,9 @@ export function NewJobPage(): ReactElement {
     setRunning(true);
     setError(null);
     try {
-      const result = await api.optimize({ orderId, lines: lines.map(toDto), settings: { ...effective, ...SEARCH }, stockIds }, controller.signal);
+      await syncQueue.current;
+      const persistedId = readDrafts().drafts.find(d => d.key === draftKey)?.orderId ?? orderId;
+      const result = await api.optimize({ orderId: persistedId, lines: lines.map(toDto), settings: { ...effective, ...SEARCH }, stockIds }, controller.signal);
       if (controller.signal.aborted) return;
       setRun(result);
       setSelectedPlan(result.result.plans[0]?.id ?? '');
@@ -184,8 +186,9 @@ export function NewJobPage(): ReactElement {
   const activeKey = useRef(draftKey);
   activeKey.current = draftKey;
   useEffect(() => {
-    if (!meaningful || !lines.length || !lines.every(isValid)) return;
-    const body = { name: orderName.trim() || 'İsimsiz sipariş', notes: orderNotes.trim() || null, lines: lines.map(toDto) };
+    if (!meaningful) return;
+    const body = { name: orderName.trim() || 'İsimsiz sipariş', notes: orderNotes.trim() || null, lines: lines.map(toDto), draft: currentDraft };
+    setSaveStatus('Kaydediliyor…');
     const timer = setTimeout(() => {
       syncQueue.current = syncQueue.current.catch(() => undefined).then(async () => {
         const stored = readDrafts();
@@ -198,13 +201,13 @@ export function NewJobPage(): ReactElement {
           const next = latest.drafts.map(d => d.key === draftKey ? { ...d, orderId: saved.id } : d);
           localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...latest, drafts: next }));
           setDrafts(next);
-          if (activeKey.current === draftKey) setOrderId(saved.id);
+          if (activeKey.current === draftKey) { setOrderId(saved.id); setSaveStatus('Kaydedildi'); }
           orders.reload();
         } catch { if (activeKey.current === draftKey) setSaveStatus('Taslak kaydedildi · Sipariş eşitlenemedi'); }
       });
     }, 700);
     return () => clearTimeout(timer);
-  }, [draftKey, orderName, orderNotes, lines, meaningful]);
+  }, [draftKey, orderName, orderNotes, lines, settings, skippedStock, meaningful]);
 
   const deleteOrder = async (): Promise<void> => {
     try {
@@ -266,7 +269,7 @@ export function NewJobPage(): ReactElement {
             {meaningful && <Button startIcon={<DeleteIcon />} color="error" onClick={deleteOrder}>Sil</Button>}
           </Stack>
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            <CheckIcon fontSize="small" color={saveStatus === 'Taslak kaydedildi' ? 'success' : 'disabled'} />
+            <CheckIcon fontSize="small" color={saveStatus === 'Kaydedildi' ? 'success' : 'disabled'} />
             <Typography variant="caption" color="text.secondary">{saveStatus}</Typography>
             {drafts.filter(d => d.orderId === null && d.key !== draftKey).map(d => <Button key={d.key} size="small" onClick={() => loadOrder(null, d)}>{d.name || 'İsimsiz sipariş'}</Button>)}
           </Stack>
