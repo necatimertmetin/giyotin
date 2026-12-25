@@ -159,6 +159,11 @@ export interface SettingsProfileDto {
 }
 
 /** The guillotine the shop cuts on; entered once and applied to every job. */
+export interface PrintMachineDto {
+  name: string;
+  margins: import('../engine/types').EdgeMargins;
+}
+
 export interface MachineDto {
   name: string | null;
   /** Longest cut the blade can make, mm. */

@@ -1,9 +1,9 @@
-import { Box, Button, CircularProgress, IconButton, Paper, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, MenuItem, TextField, Paper, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { type ReactElement, type ReactNode } from 'react';
 import { edgeMarginsOf, type CuttingSettings, type EdgeMargins } from '../../engine';
-import type { SettingsProfileDto } from '../../shared/api';
+import type { PrintMachineDto, SettingsProfileDto } from '../../shared/api';
 import { Link } from 'react-router-dom';
 import { fmtNum } from '../format';
 import { NumberField } from './common';
@@ -16,6 +16,7 @@ interface Props {
   machineName: string | null;
   onChange: (s: CuttingSettings) => void;
   profiles: SettingsProfileDto[];
+  printMachines: PrintMachineDto[];
   onProfilesChanged: () => void;
   running: boolean;
   onRun: () => void;
@@ -36,9 +37,10 @@ function Card({ n, title, hint, children }: { n: number; title: string; hint: st
 }
 
 /** Settings on the left; on the right a live sample sheet and, after a run, the alternative plans. */
-export function SettingsStep({ settings, machineName, onChange, profiles, onProfilesChanged, running, onRun, onCancel, results, planCount }: Props): ReactElement {
+export function SettingsStep({ settings, machineName, onChange, profiles, printMachines, onProfilesChanged, running, onRun, onCancel, results, planCount }: Props): ReactElement {
   const set = (patch: Partial<CuttingSettings>): void => onChange({ ...settings, ...patch });
   const margins = edgeMarginsOf(settings);
+  const matching = printMachines.findIndex(p => (Object.keys(margins) as Array<keyof EdgeMargins>).every(k => p.margins[k] === margins[k]));
   const blade = settings.bladeLength ?? 0;
   const trimMode: 'off' | 'on' | 'edges' = settings.edgeMargins ? 'edges' : settings.edgeMargin > 0 ? 'on' : 'off';
   const setEdge = (edge: keyof EdgeMargins, v: number | null): void => set({ edgeMargins: { ...margins, [edge]: Math.max(0, v ?? 0) } });
@@ -77,7 +79,18 @@ export function SettingsStep({ settings, machineName, onChange, profiles, onProf
             </Stack>
           </Card>
 
-          <Card n={2} title="Tabaka kenarları" hint="Kenardan kırpılıp atılan şerit (fire sayılır).">
+          <Card n={2} title="Baskı makinesi" hint="Alt ve üst uzun kenarlardır. Makine profili kenar paylarını uygular.">
+            <TextField select fullWidth size="small" label="Baskı makinesi" value={matching >= 0 ? String(matching) : trimMode === 'off' ? 'none' : 'custom'} onChange={e => {
+              const value = e.target.value;
+              if (value === 'none') set({ edgeMargin: 0, edgeMargins: undefined });
+              else if (value === 'custom') set({ edgeMargins: { ...margins } });
+              else { const p = printMachines[Number(value)]; if (p) set({ edgeMargin: 0, edgeMargins: { ...p.margins } }); }
+            }} sx={{ mb: 1 }}>
+              <MenuItem value="custom">Özel kenar payı</MenuItem>
+              <MenuItem value="none">Baskı yok</MenuItem>
+              {printMachines.map((p, i) => <MenuItem key={p.name} value={String(i)}>{p.name}</MenuItem>)}
+            </TextField>
+            <Button component={Link} to="/ayarlar" size="small">Baskı makinelerini düzenle</Button>
             <MarginIllustration margins={margins} />
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 1 }}>
               <ToggleButtonGroup exclusive size="small" value={trimMode} onChange={(_, v: 'off' | 'on' | 'edges' | null) => v && setTrimMode(v)}>

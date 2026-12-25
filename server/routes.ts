@@ -49,6 +49,8 @@ export function buildRoutes(db: Db, optimizer: Optimizer): Route[] {
     { method: 'GET', path: '/api/machine', handler: () => ok(svc.getMachine(db)) },
     { method: 'PUT', path: '/api/machine', handler: (r) => ok(svc.saveMachine(db, r.body)) },
 
+    { method: 'GET', path: '/api/print-machines', handler: () => ok(svc.listPrintMachines(db)) },
+    { method: 'PUT', path: '/api/print-machines', handler: (r) => ok(svc.savePrintMachines(db, r.body)) },
     // Settings profiles
     { method: 'GET', path: '/api/profiles', handler: () => ok(svc.listProfiles(db)) },
     {

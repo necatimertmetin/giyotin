@@ -24,6 +24,7 @@ import {
   type OrderLineDto,
   type RunDto,
   type MachineDto,
+  type PrintMachineDto,
   type SettingsProfileDto,
   type StockInput,
   type StockItemDto,
@@ -160,6 +161,30 @@ export function saveMachine(db: Db, raw: unknown): MachineDto {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Print machines (stored alongside the guillotine, included in existing backups).
+export function listPrintMachines(db: Db): PrintMachineDto[] {
+  const r = row(db.prepare('SELECT value FROM app_settings WHERE key = ?').get('print-machines'));
+  return r ? JSON.parse(str(r.value)) as PrintMachineDto[] : [];
+}
+
+export function savePrintMachines(db: Db, raw: unknown): PrintMachineDto[] {
+  if (!Array.isArray(raw)) return bad('Makine listesi geçersiz.');
+  const machines: PrintMachineDto[] = raw.map((item: unknown) => {
+    const r = (item ?? {}) as Record<string, unknown>;
+    const name = text(r.name, 'Makine adı', true)!.slice(0, 60);
+    const m = (r.margins ?? {}) as Record<string, unknown>;
+    const edge = (key: string): number => {
+      const v = m[key];
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100) return bad('Kenar payı 0–100 mm arasında olmalı.');
+      return v;
+    };
+    return { name, margins: { top: edge('top'), right: edge('right'), bottom: edge('bottom'), left: edge('left') } };
+  });
+  if (new Set(machines.map(m => m.name)).size !== machines.length) return bad('Makine adları benzersiz olmalı.');
+  db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run('print-machines', JSON.stringify(machines));
+  return machines;
+}
+
 // Settings profiles
 // ---------------------------------------------------------------------------------------------
 

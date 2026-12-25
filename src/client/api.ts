@@ -7,6 +7,7 @@ import type {
   JobDto,
   JobSummaryDto,
   MachineDto,
+  PrintMachineDto,
   OptimizeRequest,
   OrderDto,
   OrderInput,
@@ -73,6 +74,10 @@ export const api = {
   machine: {
     get: () => request<MachineDto | null>('GET', '/api/machine'),
     save: (m: MachineDto) => request<MachineDto>('PUT', '/api/machine', m),
+  },
+  printMachines: {
+    list: () => request<PrintMachineDto[]>('GET', '/api/print-machines'),
+    save: (machines: PrintMachineDto[]) => request<PrintMachineDto[]>('PUT', '/api/print-machines', machines),
   },
   profiles: {
     list: () => request<SettingsProfileDto[]>('GET', '/api/profiles'),

@@ -28,6 +28,7 @@ export function NewJobPage(): ReactElement {
   const stock = useLoad(api.stock.list);
   const orders = useLoad(api.orders.list);
   const profiles = useLoad(api.profiles.list);
+  const printMachines = useLoad(api.printMachines.list);
 
   const [settings, setSettings] = useState<CuttingSettings>(DEFAULT_SETTINGS);
   const [orderId, setOrderId] = useState<number | null>(null);
@@ -190,6 +191,7 @@ export function NewJobPage(): ReactElement {
           machineName={machine?.name ?? null}
           onChange={({ bladeLength: _, ...s }) => setSettings(s)}
           profiles={profiles.data ?? []}
+          printMachines={printMachines.data ?? []}
           onProfilesChanged={profiles.reload}
           running={running}
           onRun={() => void optimize()}
